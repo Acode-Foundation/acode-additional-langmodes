@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.2.3
+
+- Replaced the Lua mode with a first-party Lezer grammar for Lua 5.1 to 5.5 and
+  LuaJIT. Fixes parse errors and block indentation, and adds LuaLS annotation
+  highlighting, per-branch folding, keyword bracket matching, and completions
+  for library members and string methods.
+
 ## v1.2.2
 
 - Added an Erlang mode (`.erl`, `.hrl`, `.escript`, `.app.src`) with a full
