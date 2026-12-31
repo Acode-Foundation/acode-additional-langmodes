@@ -8,6 +8,7 @@ import { zigMode } from "./zig";
 import { jsoncMode } from "./jsonc";
 import { jsonlMode } from "./jsonl";
 import { lezerMode } from "./lezer";
+import { luaMode } from "./lua";
 import { yamlMode } from "./yaml";
 
 import { ejsMode } from "./ejs"
@@ -43,5 +44,6 @@ export const languageModes = [
 	solidityMode,
 	mustacheMode,
 	lezerMode,
+	luaMode,
 	...enhancedLanguageModes,
 ];

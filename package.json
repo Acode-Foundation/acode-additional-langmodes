@@ -14,7 +14,6 @@
     "@codemirror/language": "^6.12.3",
     "@fazelstudio/codemirror-lang-c": "^0.1.0",
     "@fazelstudio/codemirror-lang-kotlin": "^0.3.0",
-    "@fazelstudio/codemirror-lang-lua": "^1.0.3",
     "@fazelstudio/codemirror-lang-swift": "^0.2.1",
     "@grumptech/lezer-mustache": "^1.0.4",
     "@iizukak/codemirror-lang-wgsl": "^0.3.0",
@@ -49,8 +48,8 @@
     "dev": "node esbuild.config.mjs --serve",
     "generate": "node scripts/generate-parsers.mjs",
     "build": "npm run generate && node esbuild.config.mjs",
-    "test": "npm run generate && node scripts/test-parser.mjs && node scripts/test-erlang.mjs",
-    "check": "npm run generate && tsc --noEmit && node scripts/test-parser.mjs && node scripts/test-erlang.mjs && npm run build && node scripts/test-plugin-runtime.cjs"
+    "test": "npm run generate && node scripts/test-parser.mjs && node scripts/test-erlang.mjs && node scripts/test-lua.mjs",
+    "check": "npm run generate && tsc --noEmit && node scripts/test-parser.mjs && node scripts/test-erlang.mjs && node scripts/test-lua.mjs && npm run build && node scripts/test-plugin-runtime.cjs"
   },
   "browserslist": "cover 100%,not android < 5"
 }

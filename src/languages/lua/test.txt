@@ -1,0 +1,156 @@
+# shebang
+#!/usr/bin/env lua
+print("hi")
+==>
+Chunk(Shebang,CallStatement(CallExpression(BuiltinName,Arguments("(",String,")"))))
+
+# local declarations and attributes
+local a
+local x <const>, y <close> = 1, f()
+local <const> z = 2
+==>
+Chunk(VariableDeclaration(local,VariableDefinition),VariableDeclaration(local,VariableDefinition,Attribute(AttributeName),",",VariableDefinition,Attribute(AttributeName),"=",Number,",",CallExpression(Identifier,Arguments("(",")"))),VariableDeclaration(local,Attribute(AttributeName),VariableDefinition,"=",Number))
+
+# assignment to several targets
+a, b.c, d[1], f().g = 1, 2
+==>
+Chunk(Assignment(Identifier,",",MemberExpression(Identifier,".",PropertyName),",",IndexExpression(Identifier,"[",Number,"]"),",",MemberExpression(CallExpression(Identifier,Arguments("(",")")),".",PropertyName),"=",Number,",",Number))
+
+# global declarations (5.5) and global as a name
+global x, y = 1
+global <const> *
+global function f() end
+global = global.x
+==>
+Chunk(VariableDeclaration(global,VariableDefinition,",",VariableDefinition,"=",Number),VariableDeclaration(global,Attribute(AttributeName),Wildcard),FunctionDeclaration(global,function,FunctionPath(FunctionName),Parameters("(",")"),end),Assignment(Identifier,"=",MemberExpression(Identifier,".",PropertyName)))
+
+# goto, labels and goto as a name
+goto done
+::done::
+goto = 1
+==>
+Chunk(GotoStatement(goto,LabelName),Label("::",LabelName,"::"),Assignment(Identifier,"=",Number))
+
+# if, elseif and else
+if a then b() elseif c then d() else e() end
+==>
+Chunk(IfStatement(if,Identifier,then,CallStatement(CallExpression(Identifier,Arguments("(",")"))),ElseIfClause(elseif,Identifier,then,CallStatement(CallExpression(Identifier,Arguments("(",")")))),ElseClause(else,CallStatement(CallExpression(Identifier,Arguments("(",")")))),end))
+
+# loops
+while x do break end
+repeat local y = f() until y
+for i = 1, 10, 2 do end
+for k, v in pairs(t) do end
+do ; end
+==>
+Chunk(WhileStatement(while,Identifier,do,BreakStatement(break),end),RepeatStatement(repeat,VariableDeclaration(local,VariableDefinition,"=",CallExpression(Identifier,Arguments("(",")"))),until,Identifier),ForStatement(for,NumericRange(VariableDefinition,"=",Number,",",Number,",",Number),do,end),ForStatement(for,GenericRange(VariableDefinition,",",VariableDefinition,in,CallExpression(BuiltinName,Arguments("(",Identifier,")"))),do,end),DoStatement(do,";",end))
+
+# function declarations
+function a.b.c:d(self, x, ...) return ... end
+local function f() end
+function g(...args) end
+==>
+Chunk(FunctionDeclaration(function,FunctionPath(Identifier,".",PropertyName,".",PropertyName,":",FunctionName),Parameters("(",VariableDefinition,",",VariableDefinition,",",Vararg,")"),ReturnStatement(return,Vararg),end),FunctionDeclaration(local,function,FunctionPath(FunctionName),Parameters("(",")"),end),FunctionDeclaration(function,FunctionPath(FunctionName),Parameters("(",Vararg,VariableDefinition,")"),end))
+
+# functions as values
+M.setup = function() end
+local cb = function(e) return e end
+t = { on = function() end, f }
+==>
+Chunk(Assignment(MemberExpression(Identifier,".",FunctionName),"=",FunctionExpression(function,Parameters("(",")"),end)),VariableDeclaration(local,FunctionName,"=",FunctionExpression(function,Parameters("(",VariableDefinition,")"),ReturnStatement(return,Identifier),end)),Assignment(Identifier,"=",Table("{",Field(FunctionName,"=",FunctionExpression(function,Parameters("(",")"),end)),",",Identifier,"}")))
+
+# return in the middle of a block
+do
+  return
+  local x = 1
+end
+==>
+Chunk(DoStatement(do,ReturnStatement(return),VariableDeclaration(local,VariableDefinition,"=",Number),end))
+
+# calls
+f(1, "a")
+f "a"
+f [[a]]
+f { 1 }
+a.b:c "x" :d()()
+==>
+Chunk(CallStatement(CallExpression(Identifier,Arguments("(",Number,",",String,")"))),CallStatement(CallExpression(Identifier,Arguments(String))),CallStatement(CallExpression(Identifier,Arguments(LongString))),CallStatement(CallExpression(Identifier,Arguments(Table("{",Number,"}")))),CallStatement(CallExpression(MethodCall(MethodCall(MemberExpression(Identifier,".",PropertyName),":",MethodName,Arguments(String)),":",MethodName,Arguments("(",")")),Arguments("(",")"))))
+
+# a call continues on the next line
+x = f
+(g or h)()
+==>
+Chunk(Assignment(Identifier,"=",CallExpression(CallExpression(Identifier,Arguments("(",BinaryExpression(Identifier,or,Identifier),")")),Arguments("(",")"))))
+
+# tables
+t = { 1, "two"; [3] = 4, five = 5, f(), }
+==>
+Chunk(Assignment(Identifier,"=",Table("{",Number,",",String,";",Field("[",Number,"]","=",Number),",",Field(PropertyName,"=",Number),",",CallExpression(Identifier,Arguments("(",")")),",","}")))
+
+# indexing with long strings and nested brackets
+t[ [[key]] ] = u[v[1]]
+==>
+Chunk(Assignment(IndexExpression(Identifier,"[",LongString,"]"),"=",IndexExpression(Identifier,"[",IndexExpression(Identifier,"[",Number,"]"),"]")))
+
+# arithmetic precedence
+x = -a ^ 2 * b + c .. d .. "e"
+==>
+Chunk(Assignment(Identifier,"=",BinaryExpression(BinaryExpression(BinaryExpression(UnaryExpression(ArithOp,BinaryExpression(Identifier,ArithOp,Number)),ArithOp,Identifier),ArithOp,Identifier),ConcatOp,BinaryExpression(Identifier,ConcatOp,String))))
+
+# power is right associative and binds tighter than unary on its left
+x = 2 ^ -3 ^ 2
+==>
+Chunk(Assignment(Identifier,"=",BinaryExpression(Number,ArithOp,UnaryExpression(ArithOp,BinaryExpression(Number,ArithOp,Number)))))
+
+# logical, comparison and bitwise operators
+x = not a == b and c | d ~ e & f << 1 or #t ~= ~g // 2
+==>
+Chunk(Assignment(Identifier,"=",BinaryExpression(BinaryExpression(BinaryExpression(UnaryExpression(not,Identifier),CompareOp,Identifier),and,BinaryExpression(Identifier,BitOp,BinaryExpression(Identifier,BitOp,BinaryExpression(Identifier,BitOp,BinaryExpression(Identifier,BitOp,Number))))),or,BinaryExpression(UnaryExpression(LengthOp,Identifier),CompareOp,BinaryExpression(UnaryExpression(BitOp,Identifier),ArithOp,Number)))))
+
+# numbers
+x = { 3, 3., .5, 3e-2, 0xFF, 0xA.8p+1, 0x.1p4, 42LL, 0xFFull, 12i, 0b101 }
+==>
+Chunk(Assignment(Identifier,"=",Table("{",Number,",",Number,",",Number,",",Number,",",Number,",",Number,",",Number,",",Number,",",Number,",",Number,",",Number,"}")))
+
+# strings and escapes
+s = "a\n\x41\u{48}\065\"" .. 'it\'s "x"' .. "a\z
+     b\
+c"
+==>
+Chunk(Assignment(Identifier,"=",BinaryExpression(String(Escape,Escape,Escape,Escape,Escape),ConcatOp,BinaryExpression(String(Escape),ConcatOp,String(Escape,Escape)))))
+
+# an unterminated string ends with its line
+s = "abc
+y = 'def
+z = 1
+==>
+Chunk(Assignment(Identifier,"=",String),Assignment(Identifier,"=",String),Assignment(Identifier,"=",Number))
+
+# long strings match by level
+s = [==[ ]] ]=] ]==] .. [[
+x]] .. [=[a]]=]
+==>
+Chunk(Assignment(Identifier,"=",BinaryExpression(LongString,ConcatOp,BinaryExpression(LongString,ConcatOp,LongString))))
+
+# comments
+-- line
+--[[ block
+]] --[==[ ]] ]==]
+--[ not a block
+---- separator
+x = 1 -- end
+==>
+Chunk(LineComment,BlockComment,BlockComment,LineComment,LineComment,Assignment(Identifier,"=",Number),LineComment)
+
+# annotation comments
+--- text
+---@type number
+x = 1
+==>
+Chunk(DocComment,DocComment,Assignment(Identifier,"=",Number))
+
+# self and built-in names as plain names
+local string, self = self.string, string.self
+function table.next(self, type) end
+==>
+Chunk(VariableDeclaration(local,VariableDefinition,",",VariableDefinition,"=",MemberExpression(Self,".",PropertyName),",",MemberExpression(BuiltinName,".",PropertyName)),FunctionDeclaration(function,FunctionPath(BuiltinName,".",FunctionName),Parameters("(",VariableDefinition,",",VariableDefinition,")"),end))

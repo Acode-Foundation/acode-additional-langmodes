@@ -1,6 +1,5 @@
 import { c } from "@fazelstudio/codemirror-lang-c";
 import { kotlin } from "@fazelstudio/codemirror-lang-kotlin";
-import { lua } from "@fazelstudio/codemirror-lang-lua";
 import { swift } from "@fazelstudio/codemirror-lang-swift";
 import { clojure } from "@nextjournal/lang-clojure";
 import { latex } from "codemirror-lang-latex";
@@ -51,13 +50,6 @@ export const enhancedLanguageModes = [
 				autoCloseBrackets: false,
 				enableLinting: false,
 			}),
-	},
-	{
-		name: "lua",
-		caption: "Lua",
-		replaces: true,
-		extensions: ["lua"],
-		load: lua,
 	},
 	{
 		name: "swift",

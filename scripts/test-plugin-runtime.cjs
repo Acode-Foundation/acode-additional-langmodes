@@ -93,11 +93,11 @@ async function testHostRuntime() {
 		"solidity",
 		"mustache",
 		"lezer",
+		"lua-enhanced",
 		"c-enhanced",
 		"clojure-enhanced",
 		"kotlin-enhanced",
 		"latex-enhanced",
-		"lua-enhanced",
 		"swift-enhanced",
 	];
 
@@ -291,7 +291,14 @@ fun main() {
 Inline $x^2$ math.
 \\end{document}
 `,
-		"lua-enhanced": 'local function greet(name)\n  return "Hello, " .. name\nend\nprint(greet("x"))\n',
+		"lua-enhanced": `---@param name string
+local function greet(name)
+  return "Hello, " .. name
+end
+local M = { greet = greet }
+M.run = function() print(greet("x")) end
+return M
+`,
 		"swift-enhanced": `struct User {
     let name: String
 }
@@ -321,6 +328,7 @@ func greet(_ user: User) -> String { "Hello, \\(user.name)" }
 			name === "yaml-enhanced" ||
 			name === "makefile" ||
 			name === "erlang-enhanced" ||
+			name === "lua-enhanced" ||
 			name === "solidity" ||
 			name === "lezer"
 		) {
@@ -344,6 +352,17 @@ func greet(_ user: User) -> String { "Hello, \\(user.name)" }
 							"Record",
 							"ModuleName",
 							"Macro",
+						]
+					: name === "lua-enhanced"
+					? [
+							"DocTag",
+							"DocType",
+							"FunctionDeclaration",
+							"VariableDeclaration",
+							"FunctionName",
+							"FunctionExpression",
+							"CallExpression",
+							"BuiltinName",
 						]
 					: name === "asciidoc"
 					? ["Heading1", "Heading2", "AttributeLine", "Xref", "ListingBlock", "ListItem"]

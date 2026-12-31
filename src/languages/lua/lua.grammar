@@ -1,0 +1,273 @@
+// Lua 5.1 - 5.5 and LuaJIT.
+
+@top Chunk { Shebang? statement* }
+
+@precedence {
+  call,
+  power @right,
+  unary,
+  times @left,
+  plus @left,
+  concat @right,
+  shift @left,
+  bitAnd @left,
+  bitXor @left,
+  bitOr @left,
+  compare @left,
+  and @left,
+  or @left,
+  returnValue,
+  statementEnd
+}
+
+// -- Statements -------------------------------------------------------------
+
+// `return` is accepted anywhere in a block, not just at the end, so that
+// typing one above existing code does not break the enclosing block.
+statement {
+  ";" |
+  Label |
+  BreakStatement |
+  GotoStatement |
+  ReturnStatement |
+  DoStatement |
+  WhileStatement |
+  RepeatStatement |
+  IfStatement |
+  ForStatement |
+  FunctionDeclaration |
+  VariableDeclaration |
+  Assignment |
+  CallStatement
+}
+
+Label { "::" LabelName "::" }
+LabelName { word }
+
+BreakStatement { kw<"break"> }
+GotoStatement { contextualKw<"goto"> LabelName }
+ReturnStatement { kw<"return"> (!returnValue expressionList)? }
+
+DoStatement { kw<"do"> statement* kw<"end"> }
+WhileStatement { kw<"while"> expression kw<"do"> statement* kw<"end"> }
+RepeatStatement { kw<"repeat"> statement* kw<"until"> expression }
+
+IfStatement {
+  kw<"if"> expression kw<"then"> statement*
+  ElseIfClause*
+  ElseClause?
+  kw<"end">
+}
+ElseIfClause { kw<"elseif"> expression kw<"then"> statement* }
+ElseClause { kw<"else"> statement* }
+
+ForStatement {
+  kw<"for"> (NumericRange | GenericRange) kw<"do"> statement* kw<"end">
+}
+NumericRange {
+  VariableDefinition "=" expression "," expression ("," expression)?
+}
+GenericRange { commaSep<VariableDefinition> kw<"in"> expressionList }
+
+FunctionDeclaration {
+  scope? kw<"function"> FunctionPath functionRest
+}
+functionRest { Parameters statement* kw<"end"> }
+
+// The last name of `a.b.c` or `a.b:c` is the function, the rest its owner.
+FunctionPath { (functionOwner ("." | ":"))? FunctionName }
+functionOwner { Identifier | Self | BuiltinName | functionOwner "." PropertyName }
+FunctionName { word }
+
+Parameters { "(" commaSep<parameter>? ")" }
+// Lua 5.5 can name the varargs: `function f(...args)`.
+parameter { VariableDefinition | Vararg VariableDefinition? }
+
+// `local x <const>, y = 1, 2`, and in Lua 5.5 also `global <const> *`.
+VariableDeclaration {
+  kw<"local"> attributedNames ("=" expressionList)? |
+  contextualKw<"global"> (attributedNames ("=" expressionList)? | Attribute? Wildcard)
+}
+scope { kw<"local"> | contextualKw<"global"> }
+attributedNames { Attribute? commaSep<attributedName> }
+attributedName { (VariableDefinition | AssignedName) Attribute? }
+Attribute { "<" AttributeName ">" }
+AttributeName { word }
+Wildcard { "*" }
+
+Assignment { commaSep<prefix> "=" expressionList }
+CallStatement { call !statementEnd }
+
+// -- Expressions ------------------------------------------------------------
+
+expressionList { commaSep<expression> }
+
+expression {
+  prefix |
+  Number |
+  Nil |
+  Boolean |
+  String |
+  LongString |
+  Vararg |
+  Table |
+  FunctionExpression |
+  UnaryExpression |
+  BinaryExpression
+}
+
+// Everything that can be indexed or called.
+prefix {
+  Identifier |
+  Self |
+  BuiltinName |
+  AssignedName |
+  Parenthesized |
+  MemberExpression |
+  IndexExpression |
+  call !call
+}
+call { CallExpression | MethodCall }
+
+Parenthesized { "(" expression ")" }
+MemberExpression { prefix "." memberName }
+IndexExpression { prefix "[" expression "]" }
+CallExpression { prefix !call Arguments }
+MethodCall { prefix ":" MethodName Arguments }
+
+// Lua reads `f` followed by `(` on the next line as a call, and so do we.
+Arguments {
+  "(" expressionList? ")" |
+  String |
+  LongString |
+  Table
+}
+
+Identifier { identifier }
+Self { self }
+BuiltinName { builtin }
+MethodName { word }
+memberName { PropertyName | AssignedName }
+PropertyName { word }
+VariableDefinition { word }
+AssignedName[@name=FunctionName] { assignedFunction }
+
+FunctionExpression { kw<"function"> functionRest }
+
+Table { "{" (tableItem (tableSeparator tableItem)* tableSeparator?)? "}" }
+tableItem { Field | expression }
+tableSeparator { "," | ";" }
+Field { (memberName | "[" expression "]") "=" expression }
+
+UnaryExpression {
+  !unary (kw<"not"> | LengthOp | ArithOp<"-"> | BitOp<"~">) expression
+}
+LengthOp { "#" }
+
+BinaryExpression {
+  expression !or kw<"or"> expression |
+  expression !and kw<"and"> expression |
+  expression !compare CompareOp expression |
+  expression !bitOr BitOp<"|"> expression |
+  expression !bitXor BitOp<"~"> expression |
+  expression !bitAnd BitOp<"&"> expression |
+  expression !shift BitOp<"<<" | ">>"> expression |
+  expression !concat ConcatOp expression |
+  expression !plus ArithOp<"+" | "-"> expression |
+  expression !times ArithOp<"*" | "/" | "//" | "%"> expression |
+  expression !power ArithOp<"^"> expression
+}
+
+CompareOp { "<" | ">" | "<=" | ">=" | "==" | "~=" }
+ConcatOp { ".." }
+ArithOp<op> { op }
+BitOp<op> { op }
+
+Vararg { "..." }
+Nil { @specialize<identifier, "nil"> }
+Boolean { @specialize<identifier, "true" | "false"> }
+
+// -- Names ------------------------------------------------------------------
+
+// Any name, for the places where `self` and the built-ins mean nothing special.
+word { identifier | self | builtin }
+self { @specialize<identifier, "self"> }
+
+commaSep<item> { item ("," item)* }
+
+kw<term> { @specialize[@name={term}]<identifier, term> }
+
+// Keywords in recent versions only; ordinary names everywhere else.
+contextualKw<term> { @extend[@name={term}]<identifier, term> }
+
+@external specialize { identifier } specializeBuiltin from "./tokens.js" {
+  builtin
+}
+
+// -- Comments ---------------------------------------------------------------
+
+@skip { whitespace | LineComment | BlockComment | DocComment }
+
+// `---` comments are a single token here. Their annotations are parsed by the
+// nested grammar in ./annotation: Lezer misplaces the end of the statement
+// before a composite skipped node when it reuses that node after an edit.
+@external tokens shebang from "./tokens.js" { Shebang }
+
+@external tokens comments from "./tokens.js" { BlockComment, DocComment }
+
+// -- Strings ----------------------------------------------------------------
+
+// An unterminated string ends with its line instead of swallowing the file.
+@skip {} {
+  String {
+    '"' (doubleContent | Escape)* ('"' | unterminated) |
+    "'" (singleContent | Escape)* ("'" | unterminated)
+  }
+}
+
+@external tokens longString from "./tokens.js" { LongString }
+
+@external tokens stringEnd from "./tokens.js" { unterminated }
+
+// A name directly followed by `= function`.
+@external tokens assignedFunctionName from "./tokens.js" { assignedFunction }
+
+@tokens {
+  whitespace { $[ \t\n\r\u{b}\u{c}\u{feff}]+ }
+
+  LineComment { "--" ![\n\r]* }
+
+  // LuaJIT accepts every non-ASCII character in names.
+  identifierStart { $[a-zA-Z_\u{a1}-\u{fefe}\u{ff00}-\u{10ffff}] }
+  identifier { identifierStart (identifierStart | @digit)* }
+
+  hex { $[0-9a-fA-F] }
+
+  // Includes the LL, ULL and imaginary suffixes of LuaJIT.
+  Number {
+    (@digit+ ("." @digit*)? | "." @digit+) ($[eE] $[+\-]? @digit+)? $[iI]? |
+    "0" $[xX] (hex+ ("." hex*)? | "." hex+) ($[pP] $[+\-]? @digit+)? $[iI]? |
+    (@digit+ | "0" $[xX] hex+ | "0" $[bB] $[01]+) $[uU]? $[lL] $[lL] |
+    "0" $[bB] $[01]+
+  }
+
+  doubleContent { !["\\\n\r]+ }
+  singleContent { !['\\\n\r]+ }
+
+  Escape {
+    "\\" (
+      "x" hex hex |
+      "u{" hex+ "}" |
+      "z" $[ \t\n\r\u{b}\u{c}]* |
+      @digit @digit? @digit? |
+      "\r\n" |
+      _
+    )
+  }
+
+  "(" ")" "[" "]" "{" "}" "," ";" ":" "::" "." "="
+
+  @precedence { LineComment, "-" }
+}
+
+@detectDelim

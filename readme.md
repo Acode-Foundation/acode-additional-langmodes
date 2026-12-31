@@ -40,7 +40,7 @@ Adds CodeMirror language support for languages that are not bundled with Acode.
 
 Current Acode highlights these languages with `@codemirror/legacy-modes`
 stream tokenizers (C uses the C++ grammar). The plugin provides Lezer-based
-parsers (community packages, plus a first-party Erlang grammar) and makes them
+parsers (community packages, plus first-party Erlang and Lua grammars) and makes them
 the default for matching files.
 
 While Acode still ships its own mode, the plugin registers as
@@ -53,7 +53,7 @@ Acode drops it, the plugin registers under the canonical name (`kotlin`,
 - Erlang (`.erl`, `.hrl`, `.escript`, `.app.src`)
 - Kotlin (`.kt`, `.kts`)
 - LaTeX (`.tex`, `.ltx`, `.sty`, `.cls`, `.latex`)
-- Lua (`.lua`)
+- Lua (`.lua`), covering Lua 5.1 to 5.5, LuaJIT, and LuaLS annotations
 - Swift (`.swift`)
 
 Community modes are registered only when Acode does not already provide a mode

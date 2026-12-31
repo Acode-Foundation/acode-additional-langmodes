@@ -1,0 +1,25 @@
+// A single `---` comment with an optional LuaLS/EmmyLua annotation. Every part
+// is optional, so that a comment can never be a syntax error.
+
+@top DocComment { dashes blank? content? }
+
+content {
+  // @param name type text
+  paramTag blank? (DocName blank?)? (DocType blank?)? DocText? |
+  // @return type text
+  typeTag blank? (DocType blank?)? DocText? |
+  otherTag blank? DocText? |
+  DocText
+}
+
+@tokens { dashes { "---" } }
+
+@external tokens annotationTokens from "./tokens.js" {
+  blank,
+  paramTag[@name=DocTag],
+  typeTag[@name=DocTag],
+  otherTag[@name=DocTag],
+  DocName,
+  DocType,
+  DocText
+}
