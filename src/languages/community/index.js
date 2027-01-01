@@ -1,7 +1,6 @@
 import { bibtexLanguage } from "@citedrive/codemirror-lang-bibtex";
 import { LanguageSupport } from "@codemirror/language";
 import { wgsl } from "@iizukak/codemirror-lang-wgsl";
-import { nix } from "@replit/codemirror-lang-nix";
 import { svelte } from "@replit/codemirror-lang-svelte";
 import { dot } from "@viz-js/lang-dot";
 import { handlebarsLanguage } from "@xiechao/codemirror-lang-handlebars";
@@ -78,12 +77,6 @@ export const communityLanguageModes = [
 		caption: "Janet",
 		extensions: ["janet"],
 		load: janet,
-	},
-	{
-		name: "nix",
-		caption: "Nix",
-		extensions: ["nix"],
-		load: nix,
 	},
 	{
 		name: "pkl",

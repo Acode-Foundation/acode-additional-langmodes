@@ -1,0 +1,190 @@
+# Functions
+
+{ pkgs ? import <nixpkgs> { }, lib, ... }@args: x: y
+
+==>
+
+Program(
+  Function(
+    Formals("{", Formal(Parameter, Operator, Apply(BuiltinName, SearchPath, AttrSet("{", "}"))), ",", Formal(Parameter), ",", Ellipsis, "}"),
+    "@", Parameter, ":",
+    Function(Parameter, ":", VariableName)))
+
+# Empty formals and an empty set
+
+[ ({ }: { }) (args@{ a, }: a) ]
+
+==>
+
+Program(List("[",
+  Parenthesized("(", Function(Formals("{", "}"), ":", AttrSet("{", "}")), ")"),
+  Parenthesized("(", Function(Parameter, "@", Formals("{", Formal(Parameter), ",", "}"), ":", VariableName), ")"),
+"]"))
+
+# Calls
+
+lib.mkIf a.b or c (map f xs) ./d
+
+==>
+
+Program(Apply(
+  Select(VariableName, ".", AttrPath(FunctionName)),
+  Select(VariableName, ".", AttrPath(AttrName), or, VariableName),
+  Parenthesized("(", Apply(BuiltinName, VariableName, VariableName), ")"),
+  Path))
+
+# Names in a list are not calls
+
+[ f x a.b ]
+
+==>
+
+Program(List("[", VariableName, VariableName, Select(VariableName, ".", AttrPath(AttrName)), "]"))
+
+# Bindings
+
+rec {
+  a = 1;
+  b."c".${d} = [ ];
+  e.f = x: x;
+  or = null;
+  inherit g "h" or;
+  inherit (i.j) k;
+}
+
+==>
+
+Program(AttrSet(rec, "{",
+  Binding(AttrPath(BindingName), "=", Integer, ";"),
+  Binding(AttrPath(AttrName, ".", String, ".", Interpolation("${", VariableName, "}")), "=", List("[", "]"), ";"),
+  FunctionBinding(AttrPath(AttrName, ".", BindingName), "=", Function(Parameter, ":", VariableName), ";"),
+  Binding(AttrPath(BindingName(or)), "=", Null, ";"),
+  Inherit(inherit, InheritedName, String, InheritedName(or), ";"),
+  Inherit(inherit, InheritSource("(", Select(VariableName, ".", AttrPath(AttrName)), ")"), InheritedName, ";"),
+"}"))
+
+# Let, with, assert and if
+
+let a = true; in with a; assert b; if c then d else e
+
+==>
+
+Program(LetExpression(let, Binding(AttrPath(BindingName), "=", Boolean, ";"), in,
+  WithExpression(with, VariableName, ";",
+    AssertExpression(assert, VariableName, ";",
+      IfExpression(if, VariableName, then, VariableName, else, VariableName)))))
+
+# Operator precedence
+
+a || b && c == d // e // f
+
+==>
+
+Program(BinaryExpression(VariableName, Operator, BinaryExpression(VariableName, Operator,
+  BinaryExpression(VariableName, Operator, BinaryExpression(VariableName, Operator,
+    BinaryExpression(VariableName, Operator, VariableName))))))
+
+# Negation and attribute tests
+
+!a ? b.c -> -d * e
+
+==>
+
+Program(BinaryExpression(
+  UnaryExpression(Operator, HasAttribute(VariableName, Operator, AttrPath(AttrName, ".", AttrName))), Operator,
+  BinaryExpression(UnaryExpression(Operator, VariableName), Operator, VariableName)))
+
+# Pipes
+
+a |> f x |> g
+
+==>
+
+Program(BinaryExpression(
+  BinaryExpression(VariableName, Operator, Apply(FunctionName, VariableName)), Operator, VariableName))
+
+# Strings
+
+"a $b $${c} \${d} \n ${e "f"}$"
+
+==>
+
+Program(String(Escape, Escape, Interpolation("${", Apply(FunctionName, String), "}")))
+
+# Indented strings
+
+''
+  a ''${b} ''$ ''' ''\t $${c} 'd' "e" ${f}
+''
+
+==>
+
+Program(IndentedString("''", Escape, Escape, Escape, Escape, Interpolation("${", VariableName, "}"), "''"))
+
+# Paths
+
+[ ./. ../a/b.nix /etc ~/c a-1/b+2 ./${d}/e-${f}.nix <nixpkgs/lib> ]
+
+==>
+
+Program(List("[", Path, Path, Path, Path, Path,
+  Path(Interpolation("${", VariableName, "}"), Interpolation("${", VariableName, "}")), SearchPath, "]"))
+
+# Slashes that are not paths
+
+[ (a / b) (a // b) (a//b) (a /* b/c */) ]
+
+==>
+
+Program(List("[",
+  Parenthesized("(", BinaryExpression(VariableName, Operator, VariableName), ")"),
+  Parenthesized("(", BinaryExpression(VariableName, Operator, VariableName), ")"),
+  Parenthesized("(", BinaryExpression(VariableName, Operator, VariableName), ")"),
+  Parenthesized("(", VariableName, BlockComment, ")"), "]"))
+
+# URIs and lambdas
+
+[ https://nixos.org/a?b=c (x: x) x:x ]
+
+==>
+
+Program(List("[", URI, Parenthesized("(", Function(Parameter, ":", VariableName), ")"), URI, "]"))
+
+# Comparison and search paths
+
+f (a < b) <b> (a<b && c>d) <= 1.5
+
+==>
+
+Program(BinaryExpression(Apply(FunctionName,
+  Parenthesized("(", BinaryExpression(VariableName, Operator, VariableName), ")"), SearchPath,
+  Parenthesized("(", BinaryExpression(BinaryExpression(VariableName, Operator, VariableName), Operator, BinaryExpression(VariableName, Operator, VariableName)), ")")),
+  Operator, Float))
+
+# Comments
+
+# line
+/* block * / */ /**/ /** doc **/
+{ /*** banner ***/ }
+
+==>
+
+Program(LineComment, BlockComment, BlockComment, DocComment, AttrSet("{", BlockComment, "}"))
+
+# An empty file
+
+# nothing here
+
+==>
+
+Program(LineComment)
+
+# A missing semicolon stays within its set
+
+{ a = { b = 1 }; c = 2; }
+
+==>
+
+Program(AttrSet("{",
+  Binding(AttrPath(BindingName), "=", AttrSet("{", Binding(AttrPath(BindingName), "=", Integer, ⚠), "}"), ";"),
+  Binding(AttrPath(BindingName), "=", Integer, ";"), "}"))

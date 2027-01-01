@@ -80,7 +80,6 @@ async function testHostRuntime() {
 		"hcl",
 		"j",
 		"janet",
-		"nix",
 		"pkl",
 		"svelte",
 		"wgsl",
@@ -95,6 +94,7 @@ async function testHostRuntime() {
 		"lezer",
 		"lua-enhanced",
 		"nim",
+		"nix",
 		"c-enhanced",
 		"clojure-enhanced",
 		"kotlin-enhanced",
@@ -127,6 +127,7 @@ async function testHostRuntime() {
 		);
 	}
 	assert.deepEqual(modes.get("nim").extensions, ["nim", "nims", "nimble"]);
+	assert.deepEqual(modes.get("nix").extensions, ["nix"]);
 	assert(modes.get("kotlin-enhanced").extensions.includes("kts"));
 	assert.equal(modes.get("kotlin-enhanced").caption, "Kotlin (Enhanced)");
 	assert(modes.get("latex-enhanced").extensions.includes("tex"));
@@ -346,6 +347,7 @@ func greet(_ user: User) -> String { "Hello, \\(user.name)" }
 			name === "erlang-enhanced" ||
 			name === "lua-enhanced" ||
 			name === "nim" ||
+			name === "nix" ||
 			name === "solidity" ||
 			name === "lezer"
 		) {
@@ -390,6 +392,8 @@ func greet(_ user: User) -> String { "Hello, \\(user.name)" }
 							"IfExpression",
 							"Interpolation",
 						]
+					: name === "nix"
+					? ["Function", "Formals", "Apply", "Select", "SearchPath", "Binding"]
 					: name === "asciidoc"
 					? ["Heading1", "Heading2", "AttributeLine", "Xref", "ListingBlock", "ListItem"]
 					: name === "assembly"

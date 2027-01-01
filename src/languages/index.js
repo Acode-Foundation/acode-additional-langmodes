@@ -10,6 +10,7 @@ import { jsonlMode } from "./jsonl";
 import { lezerMode } from "./lezer";
 import { luaMode } from "./lua";
 import { nimMode } from "./nim";
+import { nixMode } from "./nix";
 import { yamlMode } from "./yaml";
 
 import { ejsMode } from "./ejs"
@@ -47,5 +48,6 @@ export const languageModes = [
 	lezerMode,
 	luaMode,
 	nimMode,
+	nixMode,
 	...enhancedLanguageModes,
 ];

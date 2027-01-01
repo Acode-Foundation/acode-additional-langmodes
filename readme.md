@@ -34,7 +34,8 @@ Adds CodeMirror language support for languages that are not bundled with Acode.
 - Mustache (`.mustache`)
 - Nim (`.nim`, `.nims`, `.nimble`), with a full Lezer parser, highlighting,
   indentation, folding, and context-aware completion
-- Nix (`.nix`)
+- Nix (`.nix`), with a full Lezer parser, highlighting, indentation, folding,
+  and completion of builtins and common `lib` functions
 - Lezer grammar (`.grammar`), with a full Lezer parser, highlighting, folding,
   indentation, and context-aware completion of directives, props, and rule names
 

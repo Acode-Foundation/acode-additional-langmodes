@@ -22,7 +22,6 @@
     "@lezer/lr": "^1.4.10",
     "@lezer/yaml": "^1.0.4",
     "@nextjournal/lang-clojure": "^1.0.0",
-    "@replit/codemirror-lang-nix": "^6.0.1",
     "@replit/codemirror-lang-svelte": "^6.0.0",
     "@viz-js/lang-dot": "^1.0.5",
     "@xiechao/codemirror-lang-handlebars": "^1.0.4",
@@ -48,8 +47,8 @@
     "dev": "node esbuild.config.mjs --serve",
     "generate": "node scripts/generate-parsers.mjs",
     "build": "npm run generate && node esbuild.config.mjs",
-    "test": "npm run generate && node scripts/test-parser.mjs && node scripts/test-erlang.mjs && node scripts/test-lua.mjs && node scripts/test-nim.mjs",
-    "check": "npm run generate && tsc --noEmit && node scripts/test-parser.mjs && node scripts/test-erlang.mjs && node scripts/test-lua.mjs && node scripts/test-nim.mjs && npm run build && node scripts/test-plugin-runtime.cjs"
+    "test": "npm run generate && node scripts/test-parser.mjs && node scripts/test-erlang.mjs && node scripts/test-lua.mjs && node scripts/test-nim.mjs && node scripts/test-nix.mjs",
+    "check": "npm run generate && tsc --noEmit && node scripts/test-parser.mjs && node scripts/test-erlang.mjs && node scripts/test-lua.mjs && node scripts/test-nim.mjs && node scripts/test-nix.mjs && npm run build && node scripts/test-plugin-runtime.cjs"
   },
   "browserslist": "cover 100%,not android < 5"
 }

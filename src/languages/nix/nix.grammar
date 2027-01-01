@@ -1,0 +1,237 @@
+// The Nix expression language, including dynamic attributes, interpolated
+// paths, and the experimental pipe operators.
+
+@top Program { expression? }
+
+@precedence {
+  negate,
+  hasAttr,
+  concat @right,
+  times @left,
+  plus @left,
+  not,
+  update @right,
+  compare @left,
+  equal @left,
+  and @left,
+  or @left,
+  implies @right,
+  pipeInto @left,
+  pipeFrom @right
+}
+
+// -- Expressions ------------------------------------------------------------
+
+expression { Function | plainExpression }
+
+// Everything but a function, so that bindings can tell the two apart.
+plainExpression {
+  WithExpression |
+  AssertExpression |
+  LetExpression |
+  IfExpression |
+  operation
+}
+
+Function { functionHead ":" expression }
+functionHead {
+  Parameter |
+  Formals ("@" Parameter)? |
+  Parameter "@" Formals
+}
+Parameter { word }
+
+Formals { "{" (formal ("," formal)* ","?)? "}" }
+formal { Formal | Ellipsis }
+Formal { Parameter (Operator<"?"> expression)? }
+Ellipsis { "..." }
+
+WithExpression { kw<"with"> expression ";" expression }
+AssertExpression { kw<"assert"> expression ";" expression }
+LetExpression { kw<"let"> binding* kw<"in"> expression }
+IfExpression {
+  kw<"if"> expression kw<"then"> expression kw<"else"> expression
+}
+
+operation {
+  select |
+  Apply |
+  HasAttribute |
+  UnaryExpression |
+  BinaryExpression
+}
+
+HasAttribute { operation !hasAttr Operator<"?"> AttrPath }
+
+UnaryExpression {
+  !negate Operator<"-"> operation |
+  !not Operator<"!"> operation
+}
+
+BinaryExpression {
+  operation !concat Operator<"++"> operation |
+  operation !times Operator<"*" | "/"> operation |
+  operation !plus Operator<"+" | "-"> operation |
+  operation !update Operator<"//"> operation |
+  operation !compare Operator<"<" | "<=" | ">" | ">="> operation |
+  operation !equal Operator<"==" | "!="> operation |
+  operation !and Operator<"&&"> operation |
+  operation !or Operator<"||"> operation |
+  operation !implies Operator<"->"> operation |
+  operation !pipeInto Operator<"|>"> operation |
+  operation !pipeFrom Operator<"<|"> operation
+}
+
+// `f a b` is one call with two arguments. The name that is called is known by
+// the argument after it, and gets a node of its own.
+Apply { callee select+ }
+callee { simpleFunctionName | otherSimple | calleeSelect }
+calleeSelect[@name=Select] {
+  simple "." calleePath |
+  simple "." AttrPath kw<"or"> select
+}
+calleePath[@name=AttrPath] { (attribute ".")* (FunctionName | dynamicAttribute) }
+simpleFunctionName[@name=FunctionName] { identifier }
+FunctionName { attributeWord }
+
+select { simple | Select }
+Select { simple "." AttrPath (kw<"or"> select)? }
+
+simple { VariableName | otherSimple }
+VariableName { identifier }
+
+otherSimple {
+  BuiltinName |
+  Boolean |
+  Null |
+  Integer |
+  Float |
+  String |
+  IndentedString |
+  Path |
+  SearchPath |
+  URI |
+  Parenthesized |
+  List |
+  AttrSet
+}
+
+BuiltinName { builtin }
+Boolean { boolean }
+Null { null }
+
+Parenthesized { "(" expression ")" }
+List { "[" select* "]" }
+
+// `let { ... }` is the deprecated form of `let ... in body`.
+AttrSet { (kw<"rec"> | kw<"let">)? "{" binding* "}" }
+
+// -- Bindings ---------------------------------------------------------------
+
+binding { Binding | FunctionBinding | Inherit }
+
+Binding { bindingPath "=" plainExpression ";" }
+FunctionBinding { bindingPath "=" Function ";" }
+bindingPath[@name=AttrPath] { (attribute ".")* (BindingName | dynamicAttribute) }
+BindingName { attributeWord }
+
+Inherit { kw<"inherit"> InheritSource? inherited* ";" }
+InheritSource { "(" expression ")" }
+inherited { InheritedName | dynamicAttribute }
+InheritedName { attributeWord }
+
+AttrPath { (attribute ".")* attribute }
+attribute { AttrName | dynamicAttribute }
+AttrName { attributeWord }
+dynamicAttribute { String | Interpolation }
+
+// -- Names ------------------------------------------------------------------
+
+// `true`, `map` and friends are ordinary names, which can be redefined.
+word { identifier | boolean | null | builtin }
+attributeWord { word | kw<"or"> }
+
+boolean { @specialize<identifier, "true" | "false"> }
+null { @specialize<identifier, "null"> }
+
+kw<term> { @specialize[@name={term}]<identifier, term> }
+
+@external specialize { identifier } specializeBuiltin from "./tokens.js" {
+  builtin
+}
+
+Operator<op> { op }
+
+// -- Strings and paths ------------------------------------------------------
+
+@skip {} {
+  String { '"' (stringContent | literalDollars | Escape | StringInterpolation)* stringEnd }
+
+  IndentedString[closedBy="''"] {
+    "''"
+    (indentedContent | literalIndentedDollars | IndentedEscape | IndentedInterpolation)*
+    indentedEnd
+  }
+
+  // `./a/${b}.nix` is a single path, which ends at the first other character.
+  Path { pathStart (pathContent | PathInterpolation)* pathEnd }
+}
+
+Interpolation { "${" expression "}" }
+StringInterpolation[@name=Interpolation] { stringInterpolationStart expression "}" }
+IndentedInterpolation[@name=Interpolation] { indentedInterpolationStart expression "}" }
+PathInterpolation[@name=Interpolation] { pathInterpolationStart expression "}" }
+
+// `$$` is text, and keeps the `{` in `$${` from starting an interpolation.
+@local tokens {
+  stringEnd { '"' }
+  stringInterpolationStart[@name="${", closedBy="}"] { "${" }
+  literalDollars { "$$" }
+  Escape { "\\" _ }
+  @else stringContent
+}
+
+@local tokens {
+  indentedEnd[@name="''"] { "''" }
+  indentedInterpolationStart[@name="${", closedBy="}"] { "${" }
+  literalIndentedDollars { "$$" }
+  IndentedEscape[@name=Escape] { "'''" | "''$" | "''\\" _ }
+  @precedence { IndentedEscape, indentedEnd }
+  @else indentedContent
+}
+
+@external tokens pathStarts from "./tokens.js" { pathStart }
+
+@external tokens pathParts from "./tokens.js" {
+  pathContent
+  pathInterpolationStart[@name="${", closedBy="}"]
+  pathEnd
+}
+
+// -- Tokens -----------------------------------------------------------------
+
+@skip { whitespace | LineComment | BlockComment | DocComment }
+
+@external tokens comments from "./tokens.js" { BlockComment, DocComment }
+
+@tokens {
+  whitespace { $[ \t\n\r]+ }
+
+  LineComment { "#" ![\n\r]* }
+
+  identifier { $[a-zA-Z_] $[a-zA-Z0-9_'\-]* }
+
+  Integer { @digit+ }
+  Float { ($[1-9] @digit* "." @digit* | "0"? "." @digit+) ($[eE] $[+\-]? @digit+)? }
+
+  pathCharacter { $[a-zA-Z0-9._\-+] }
+  SearchPath { "<" pathCharacter+ ("/" pathCharacter+)* ">" }
+  URI { $[a-zA-Z] $[a-zA-Z0-9+\-.]* ":" $[a-zA-Z0-9%/?:@&=+$,\-_.!~*']+ }
+
+  "(" ")" "[" "]" "{" "}" "${" "''" "," ";" ":" "." "=" "@"
+
+  @precedence { Float, Integer, "." }
+  @precedence { URI, identifier }
+}
+
+@detectDelim
