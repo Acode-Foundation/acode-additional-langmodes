@@ -1,0 +1,408 @@
+// Nim 2, including the parts of Nim 1 that are still around.
+//
+// Declarations, types, blocks and brackets have a structure of their own here.
+// Expressions in between are flat lists of operands and operators: precedence,
+// and which of `a b`, `a -b` and `a - b` is a call, make no difference to an
+// editor, but would make the parser many times as large.
+//
+// Line breaks and indentation are whitespace. Where they mean something, the
+// tokenizers in ./tokens.js put a zero-length `newline`, `indent`, `dedent` or
+// `emptyBody` in front of the first token of a line. A body on the same line is
+// wrapped in an `inlineStart` and a `dedent`, so that every body ends alike.
+
+@context trackLayout from "./tokens.js"
+
+@top Program { statementList? }
+
+@precedence { branch, optional, inline }
+
+// -- Statements -------------------------------------------------------------
+
+statementList { ";"* statement (separator statement)* separator? }
+separator { ";"+ newline? | newline }
+
+statement {
+  ExpressionStatement |
+  ImportStatement |
+  WhileStatement |
+  DeferStatement |
+  BindStatement |
+  AsmStatement |
+  RoutineDeclaration |
+  VariableDeclaration |
+  TypeDeclaration
+}
+
+ExpressionStatement { line }
+
+// An expression, an assignment, or a call such as `echo a, b`. With a body it
+// passes that as the last argument: `test "name": ...`. A value that is still to
+// be typed can be missing, so that it is not looked for on the lines below.
+line {
+  expression (!inline ("," | "=") expression?)*
+  (!inline Body (!branch branch)*)?
+}
+
+// What follows a `:` or `=`: statements on the same line, an indented block, or
+// nothing, as with a body that consists of comments only.
+Body { ":" bodyContent }
+RoutineBody[@name=Body] { "=" bodyContent }
+bodyContent { inlineBlock | indentedBlock | emptyBody }
+
+// Leaves the indentation out of the node, which starts at its first statement.
+indentedBlock[@export] { indent Block { statementList } dedent }
+inlineBlock[@export] { inlineStart statementList dedent }
+
+WhileStatement { kw_while expression Body }
+DeferStatement { kw_defer Body }
+BindStatement { (kw_bind | kw_mixin) name (("," | ".") name)* }
+AsmStatement { kw_asm Pragma? string }
+
+ImportStatement {
+  (kw_import | kw_include | kw_export) modules |
+  kw_from modules kw_import modules
+}
+modules { moduleItem+ }
+moduleItem {
+  ModuleName { name } | string | ModuleList | Pragma |
+  Operator | "." | "," | Nil | kw_as | kw_except
+}
+ModuleList { openBracket modules? "]" }
+
+// -- Declarations -----------------------------------------------------------
+
+RoutineDeclaration {
+  routineKeyword RoutineName { name } ExportMarker? routineParameters
+  (!optional RoutineBody)?
+}
+routineKeyword {
+  kw_proc | kw_func | kw_method | kw_iterator | kw_converter | kw_template | kw_macro
+}
+routineParameters {
+  TermPattern? GenericParameters? Parameters? (":" type)? Pragma?
+}
+TermPattern { openBrace groupItems "}" }
+
+GenericParameters { openBracket separated<GenericParameter>? "]" }
+GenericParameter { (kw_in | kw_out)? TypeParameterName { name } parameterRest }
+
+Parameters { openParen separated<Parameter>? ")" }
+Parameter { (ParameterName { name } | TuplePattern) Pragma? parameterRest }
+parameterRest { (":" type)? ("=" expression)? }
+
+VariableDeclaration {
+  (kw_let | kw_var | kw_const | kw_using) (Variable | variableBlock | emptyBody)
+}
+variableBlock[@export] { indent VariableBlock[@name=Block] { lines<Variable> } dedent }
+Variable { bindings (":" type)? ("=" line?)? }
+bindings { binding ("," binding)* }
+binding { VariableDefinition ExportMarker? Pragma? | TuplePattern }
+VariableDefinition { name }
+TuplePattern { openParen (binding ("," binding)* ","?)? ")" }
+
+lines<item> { item (lineEnd item)* lineEnd? }
+lineEnd { ";" newline? | newline }
+
+TypeDeclaration { kw_type !optional (TypeDefinition | typeBlock | emptyBody) }
+typeBlock[@export] { indent TypeBlock[@name=Block] { lines<TypeDefinition> } dedent }
+TypeDefinition {
+  TypeDefinitionName { name } ("." name)? ExportMarker?
+  GenericParameters? (Pragma GenericParameters?)?
+  ("=" definedType)?
+}
+
+// -- Types ------------------------------------------------------------------
+
+type { typeWord* (typeWord | ProcType) }
+typeWord { typeItem | kw_object | kw_enum | kw_concept }
+
+typeItem {
+  TypeName { name } |
+  TypeArguments |
+  TypeGroup |
+  TypeConstraint |
+  TupleType { kw_tuple (!optional FieldList)? } |
+  CastExpression |
+  Operator |
+  "." |
+  literal |
+  string |
+  kw_ref | kw_ptr | kw_var | kw_distinct | kw_static | kw_out | kw_type |
+  wordOperator
+}
+TypeArguments { openBracket ":"? typeArguments "]" }
+TypeGroup { openParen typeArguments ")" }
+TypeConstraint { openBrace typeArguments "}" }
+typeArguments { separated<typeArgument>? }
+typeArgument {
+  type ((":" | "=" | Pragma Operator) type)* Pragma? |
+  IfExpression |
+  BlockExpression |
+  ForExpression
+}
+FieldList { openBracket separated<Parameter>? "]" }
+
+ProcType { (kw_proc | kw_iterator | kw_func) (!optional procTypeTail)? }
+procTypeTail { Parameters (!optional procTypeResult)? | procTypeResult | Operator type }
+procTypeResult { ":" type (!optional procTypePragma)? | procTypePragma }
+procTypePragma { Pragma (!optional (Operator | kw_not) type)? }
+
+// Only a type definition can have a body of its own.
+definedType {
+  typeItem+ ("," typeItem+)* Body? |
+  typeItem* (ProcType | ObjectType | EnumType | TupleBlockType | ConceptType) |
+  typeItem* (kw_object | kw_enum | kw_concept) Operator type
+}
+
+TupleBlockType[@name=TupleType] { kw_tuple tupleBlock }
+tupleBlock[@export] { indent TupleBlock[@name=Block] { lines<Field> } dedent }
+
+ObjectType { kw_object Pragma? (kw_of type)? fieldBlock? }
+fieldBlock[@export] { indent FieldBlock[@name=Block] { lines<fieldItem> } dedent }
+fieldItem {
+  Field |
+  VariantField { kw_case Discriminator[@name=Field] { fieldName ":" type ("=" expression)? }? ":"? fieldBranch* } |
+  ConditionalField { kw_when expression FieldBody fieldBranch* } |
+  Nil |
+  kw_discard
+}
+fieldBranch {
+  FieldBranch {
+    (caseOf expression (!inline "," expression)* | kw_elif expression | kw_else)
+    FieldBody
+  }
+}
+FieldBody[@name=Body] { ":" (inlineField | fieldBlock | emptyBody) }
+inlineField[@export] { inlineStart lines<fieldItem> dedent }
+Field { fieldName ("," fieldName)* (":" type)? ("=" line)? }
+fieldName { FieldName { name } ExportMarker? Pragma? }
+
+EnumType { kw_enum Pragma? (enumMembers<","> | enumBlock | emptyBody)? }
+enumBlock[@export] { indent EnumBlock[@name=Block] { enumMembers<enumSeparator> } dedent }
+enumMembers<separator> { EnumMember (separator EnumMember)* separator? }
+enumSeparator { "," newline? | newline }
+EnumMember { EnumName { name | boolean } Pragma? ("=" expression)? }
+
+ConceptType { kw_concept conceptParameters? (kw_of type)? (indentedBlock | emptyBody)? }
+conceptParameters { conceptParameter ("," conceptParameter)* }
+conceptParameter {
+  (kw_var | kw_ref | kw_ptr | kw_static | kw_type)? ParameterName { name }
+}
+
+// -- Expressions ------------------------------------------------------------
+
+// What ends with a block also ends the expression.
+expression { item* (item | blockItem) }
+
+item {
+  Identifier { identifier | quoted } |
+  FunctionName { callName } |
+  ExpressionTypeName[@name=TypeName] { typeName } |
+  BuiltinType { builtinType } |
+  BuiltinFunction { builtinFunction } |
+  Result { result } |
+  "." (PropertyName { name | boolean | kw_addr | kw_not | kw_static | kw_type } | MethodName { callName }) |
+  literal |
+  string |
+  Operator |
+  wordOperator |
+  Parenthesized |
+  Bracketed |
+  Braced |
+  CastExpression |
+  Pragma |
+  kw_ref | kw_ptr | kw_distinct | kw_static | kw_object | kw_enum | kw_tuple |
+  kw_concept | kw_out | kw_addr | kw_type
+}
+
+wordOperator {
+  kw_and | kw_or | kw_xor | kw_not | kw_in | kw_notin | kw_is | kw_isnot |
+  kw_of | kw_as | kw_div | kw_mod | kw_shl | kw_shr
+}
+
+Parenthesized { openParen groupItems ")" }
+Bracketed { openBracket ":"? groupItems "]" }
+Braced { openBrace (":" | groupItems) "}" }
+
+CastExpression { kw_cast (!optional TypeArguments)? }
+
+// `(a, b)`, `(x: 1, y = 2)` and `(let x = f(); x)`.
+groupItems { (";" | ",")* (groupItem (!inline (";" | ",")+ groupItem)* (!inline (";" | ",")+)?)? }
+groupItem {
+  expression |
+  NamedArgument { expression ((":" | "=") kw_var? expression)+ } |
+  GroupVariable[@name=VariableDeclaration] {
+    (kw_let | kw_var | kw_const) (VariableDefinition | TuplePattern)
+    (":" type)? ("=" expression)?
+  }
+}
+
+blockItem {
+  IfExpression |
+  CaseExpression { kw_case expression (!optional ":")? (!branch (OfBranch | ElseBranch))* } |
+  TryExpression { kw_try Body (!branch (ExceptBranch | FinallyBranch))* } |
+  BlockExpression |
+  ForExpression |
+  ProcExpression |
+  DoBlock |
+  ReturnStatement {
+    (kw_return | kw_yield | kw_discard | kw_raise) (!optional expression)?
+  } |
+  BreakStatement { (kw_break | kw_continue) (!optional LabelName)? }
+}
+IfExpression { (kw_if | kw_when) expression Body (!branch ElseBranch)* }
+ForExpression { kw_for bindings kw_in expression Body }
+BlockExpression { kw_block LabelName? Body }
+LabelName { name }
+
+branch { ElseBranch | OfBranch | ExceptBranch | FinallyBranch | DoBlock }
+ElseBranch { (kw_elif expression | kw_else) Body }
+OfBranch { caseOf expressions Body }
+ExceptBranch { kw_except expressions? Body }
+FinallyBranch { kw_finally Body }
+expressions { expression ("," expression)* }
+
+ProcExpression {
+  (kw_proc | kw_iterator | kw_func)
+  (!optional procSignature)?
+}
+procSignature { Parameters (!optional procResult)? | procTail | Operator expression }
+procResult { ":" type (!optional procTail)? | procTail }
+procTail { Pragma (!optional RoutineBody)? | RoutineBody }
+DoBlock { kw_do Parameters? (Operator type)? Pragma? Body (!branch branch)* }
+
+Pragma { pragmaOpen (pragmaItem ("," pragmaItem)* ","?)? pragmaClose }
+pragmaItem {
+  (PragmaName | string) pragmaPart* ((":" | "=") expression)?
+}
+PragmaName { name | kw_cast | kw_static }
+pragmaPart { "." | PragmaName | string | Parenthesized | Bracketed }
+
+// -- Names and literals -----------------------------------------------------
+
+name { identifier | typeName | builtinType | builtinFunction | result | quoted }
+
+literal { Number | Character | Nil | Boolean { boolean } }
+Nil { kw_nil }
+
+string { String | RawString | TripleString | FormatString }
+
+separated<item> { item (("," | ";") item)* ("," | ";")? }
+
+@external specialize { identifier } specializeWord from "./tokens.js" {
+  boolean, builtinFunction, builtinType, result, typeName,
+  kw_addr[@name=addr], kw_and[@name=and], kw_as[@name=as], kw_asm[@name=asm],
+  kw_bind[@name=bind], kw_block[@name=block], kw_break[@name=break],
+  kw_case[@name=case], kw_cast[@name=cast], kw_concept[@name=concept],
+  kw_const[@name=const], kw_continue[@name=continue],
+  kw_converter[@name=converter], kw_defer[@name=defer],
+  kw_discard[@name=discard], kw_distinct[@name=distinct], kw_div[@name=div],
+  kw_do[@name=do], kw_elif[@name=elif], kw_else[@name=else],
+  kw_enum[@name=enum], kw_except[@name=except], kw_export[@name=export],
+  kw_finally[@name=finally], kw_for[@name=for], kw_from[@name=from],
+  kw_func[@name=func], kw_if[@name=if], kw_import[@name=import],
+  kw_in[@name=in], kw_include[@name=include], kw_is[@name=is],
+  kw_isnot[@name=isnot], kw_iterator[@name=iterator], kw_let[@name=let],
+  kw_macro[@name=macro], kw_method[@name=method], kw_mixin[@name=mixin],
+  kw_mod[@name=mod], kw_nil[@name=nil], kw_not[@name=not],
+  kw_notin[@name=notin], kw_object[@name=object], kw_of[@name=of],
+  kw_or[@name=or], kw_out[@name=out], kw_proc[@name=proc], kw_ptr[@name=ptr],
+  kw_raise[@name=raise], kw_ref[@name=ref], kw_return[@name=return],
+  kw_shl[@name=shl], kw_shr[@name=shr], kw_static[@name=static],
+  kw_template[@name=template], kw_try[@name=try], kw_tuple[@name=tuple],
+  kw_type[@name=type], kw_using[@name=using], kw_var[@name=var],
+  kw_when[@name=when], kw_while[@name=while], kw_xor[@name=xor],
+  kw_yield[@name=yield]
+}
+
+// -- Strings ----------------------------------------------------------------
+
+// An unterminated string ends with its line instead of swallowing the file.
+@skip {} {
+  String { '"' (stringText | Escape)* ('"' | lineBreak) }
+
+  FormatString {
+    formatOpen (formatText | FormatEscape | Interpolation)* formatClose
+  }
+}
+
+// `{x}`, `{x:>5}` and `{x=}` in the strings of `strformat`.
+Interpolation { interpolationOpen expression ("," expression)* "="? FormatSpec? "}" }
+
+@external tokens stringEnd from "./tokens.js" { lineBreak }
+
+@external tokens strings from "./tokens.js" { RawString, TripleString, formatOpen }
+
+@external tokens formatParts from "./tokens.js" {
+  formatText, formatClose, FormatEscape[@name=Escape],
+  interpolationOpen[@name="{", closedBy="}"]
+}
+
+@external tokens formatSpec from "./tokens.js" { FormatSpec }
+
+// -- Layout, comments, calls and operators ----------------------------------
+
+@external tokens layout from "./tokens.js" {
+  newline, indent, inlineStart, dedent, emptyBody, caseOf[@name=of]
+}
+
+@external tokens comments from "./tokens.js" {
+  LineComment, DocComment, BlockComment, DocBlockComment
+}
+
+@skip { whitespace | LineComment | DocComment | BlockComment | DocBlockComment }
+
+@external tokens pragmas from "./tokens.js" {
+  pragmaOpen[@name="{.", closedBy=".}"], pragmaClose[@name=".}", openedBy="{."]
+}
+
+// A name that is called, with or without parentheses.
+@external tokens calls from "./tokens.js" { callName }
+
+@external tokens operators from "./tokens.js" { ExportMarker, Operator }
+
+// -- Tokens -----------------------------------------------------------------
+
+@tokens {
+  whitespace { $[ \t\n\r\u{c}\u{feff}]+ }
+
+  identifierStart {
+    $[a-zA-Z_] |
+    ![\u{0}-\u{7f}\u{feff}∙∘×★⊗⊘⊙⊛⊠⊡∩∧⊓±⊕⊖⊞⊟∪∨⊔]
+  }
+  identifier { identifierStart (identifierStart | @digit)* }
+  quoted { "`" ![`\n\r]+ "`" }
+
+  hex { $[0-9a-fA-F] }
+  digits { @digit ("_"? @digit)* }
+  exponent { $[eE] $[+\-]? digits }
+  Number {
+    (
+      digits ("." digits)? exponent? |
+      "0" $[xX] hex ("_"? hex)* |
+      "0" $[oOcC] $[0-7] ("_"? $[0-7])* |
+      "0" $[bB] $[01] ("_"? $[01])*
+    )
+    (
+      "'" identifierStart (identifierStart | @digit)* |
+      $[iIuU] bits | $[uU] | $[fFdD] bits?
+    )?
+  }
+  bits { "8" | "16" | "32" | "64" | "128" }
+
+  Character { "'" (![\\\n\r'] | escape) "'" }
+
+  stringText { !["\\\n\r]+ }
+  Escape { escape }
+  escape {
+    "\\" (
+      $[xX] hex hex | $[uU] (hex hex hex hex | "{" hex+ "}") | @digit+ | ![\n\r]
+    )
+  }
+
+  openParen[@name="(", closedBy=")"] { "(" }
+  openBracket[@name="[", closedBy="]"] { "[" }
+  openBrace[@name="{", closedBy="}"] { "{" }
+  ")"[openedBy="("] "]"[openedBy="["] "}"[openedBy="{"]
+  "," ";" ":" "=" "."
+}

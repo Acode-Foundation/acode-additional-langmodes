@@ -1,0 +1,722 @@
+# Comments
+
+# plain
+## documentation
+#[ block #[ nested ]# ]#
+##[ documentation
+  block ]##
+discard
+
+==>
+
+Program(
+  LineComment,
+  DocComment,
+  BlockComment,
+  DocBlockComment,
+  ExpressionStatement(ReturnStatement(discard)))
+
+# Numbers and characters
+
+echo 1_000, 0xFF'u8, 0b01, 1.5e-3, 2'f32, 10'big
+echo 'a', '\n', '\x1F'
+
+==>
+
+Program(
+  ExpressionStatement(
+    BuiltinFunction,
+    Number,
+    ",",
+    Number,
+    ",",
+    Number,
+    ",",
+    Number,
+    ",",
+    Number,
+    ",",
+    Number),
+  ExpressionStatement(
+    BuiltinFunction,
+    Character,
+    ",",
+    Character,
+    ",",
+    Character))
+
+# Strings
+
+echo "a\tb", r"c:\dir", re"\d+"
+echo """two
+"lines" """
+
+==>
+
+Program(
+  ExpressionStatement(
+    BuiltinFunction,
+    String(Escape),
+    ",",
+    RawString,
+    ",",
+    FunctionName,
+    RawString),
+  ExpressionStatement(BuiltinFunction, TripleString))
+
+# Format strings
+
+echo fmt"{name:>5} and {{x}}", &"{a + b}\n"
+
+==>
+
+Program(
+  ExpressionStatement(
+    BuiltinFunction,
+    FunctionName,
+    FormatString(
+      Interpolation("{", Identifier, FormatSpec, "}"),
+      Escape,
+      Escape),
+    ",",
+    Operator,
+    FormatString(
+      Interpolation("{", Identifier, Operator, Identifier, "}"),
+      Escape)))
+
+# Imports
+
+import std/[strutils, tables], os except sleep
+from math as m import sqrt
+include impl
+export tables
+
+==>
+
+Program(
+  ImportStatement(
+    import,
+    ModuleName,
+    Operator,
+    ModuleList("[", ModuleName, ",", ModuleName, "]"),
+    ",",
+    ModuleName,
+    except,
+    ModuleName),
+  ImportStatement(from, ModuleName, as, ModuleName, import, ModuleName),
+  ImportStatement(include, ModuleName),
+  ImportStatement(export, ModuleName))
+
+# Variables
+
+let a = 1
+var b*, c: int
+const
+  d* = "x"
+  e {.intdefine.}: int = 2
+let (f, _) = pair
+
+==>
+
+Program(
+  VariableDeclaration(let, Variable(VariableDefinition, "=", Number)),
+  VariableDeclaration(
+    var,
+    Variable(
+      VariableDefinition,
+      ExportMarker,
+      ",",
+      VariableDefinition,
+      ":",
+      TypeName)),
+  VariableDeclaration(
+    const,
+    Block(
+      Variable(VariableDefinition, ExportMarker, "=", String),
+      Variable(
+        VariableDefinition,
+        Pragma("{.", PragmaName, ".}"),
+        ":",
+        TypeName,
+        "=",
+        Number))),
+  VariableDeclaration(
+    let,
+    Variable(
+      TuplePattern("(", VariableDefinition, ",", VariableDefinition, ")"),
+      "=",
+      Identifier)))
+
+# Routines
+
+proc add*[T: SomeNumber](a, b: T; c = 1): T {.inline.} =
+  ## Adds.
+  result = a + b
+
+func `$`(x: Foo): string = x.name
+proc forward(x: var int)
+iterator items(n: int): int =
+  yield n
+
+==>
+
+Program(
+  RoutineDeclaration(
+    proc,
+    RoutineName,
+    ExportMarker,
+    GenericParameters(
+      "[",
+      GenericParameter(TypeParameterName, ":", TypeName),
+      "]"),
+    Parameters(
+      "(",
+      Parameter(ParameterName),
+      ",",
+      Parameter(ParameterName, ":", TypeName),
+      ";",
+      Parameter(ParameterName, "=", Number),
+      ")"),
+    ":",
+    TypeName,
+    Pragma("{.", PragmaName, ".}"),
+    Body(
+      "=",
+      DocComment,
+      Block(
+        ExpressionStatement(Result, "=", Identifier, Operator, Identifier)))),
+  RoutineDeclaration(
+    func,
+    RoutineName,
+    Parameters("(", Parameter(ParameterName, ":", TypeName), ")"),
+    ":",
+    TypeName,
+    Body("=", ExpressionStatement(Identifier, ".", PropertyName))),
+  RoutineDeclaration(
+    proc,
+    RoutineName,
+    Parameters("(", Parameter(ParameterName, ":", var, TypeName), ")")),
+  RoutineDeclaration(
+    iterator,
+    RoutineName,
+    Parameters("(", Parameter(ParameterName, ":", TypeName), ")"),
+    ":",
+    TypeName,
+    Body("=", Block(ExpressionStatement(ReturnStatement(yield, Identifier))))))
+
+# Object types
+
+type
+  Shape* = ref object of RootObj
+    name*, label: string
+    case kind: Kind
+    of circle: radius: float
+    else:
+      discard
+  Id = distinct int
+
+==>
+
+Program(
+  TypeDeclaration(
+    type,
+    Block(
+      TypeDefinition(
+        TypeDefinitionName,
+        ExportMarker,
+        "=",
+        ref,
+        ObjectType(
+          object,
+          of,
+          TypeName,
+          Block(
+            Field(FieldName, ExportMarker, ",", FieldName, ":", TypeName),
+            VariantField(
+              case,
+              Field(FieldName, ":", TypeName),
+              FieldBranch(
+                of,
+                Identifier,
+                Body(":", Field(FieldName, ":", TypeName))),
+              FieldBranch(else, Body(":", Block(discard))))))),
+      TypeDefinition(TypeDefinitionName, "=", distinct, TypeName))))
+
+# Enum, tuple and proc types
+
+type Color = enum red, green = "g"
+type
+  Mode = enum
+    on, off
+    auto = 4
+  Pair = tuple[a: int, b: string]
+  Callback = proc (x: int): bool {.closure.}
+
+==>
+
+Program(
+  TypeDeclaration(
+    type,
+    TypeDefinition(
+      TypeDefinitionName,
+      "=",
+      EnumType(
+        enum,
+        EnumMember(EnumName),
+        ",",
+        EnumMember(EnumName, "=", String)))),
+  TypeDeclaration(
+    type,
+    Block(
+      TypeDefinition(
+        TypeDefinitionName,
+        "=",
+        EnumType(
+          enum,
+          Block(
+            EnumMember(EnumName),
+            ",",
+            EnumMember(EnumName),
+            EnumMember(EnumName, "=", Number)))),
+      TypeDefinition(
+        TypeDefinitionName,
+        "=",
+        TupleType(
+          tuple,
+          FieldList(
+            "[",
+            Parameter(ParameterName, ":", TypeName),
+            ",",
+            Parameter(ParameterName, ":", TypeName),
+            "]"))),
+      TypeDefinition(
+        TypeDefinitionName,
+        "=",
+        ProcType(
+          proc,
+          Parameters("(", Parameter(ParameterName, ":", TypeName), ")"),
+          ":",
+          TypeName,
+          Pragma("{.", PragmaName, ".}"))))))
+
+# Generic and concept types
+
+type
+  Box[T] = object
+    value: T
+  Table = ref seq[Option[int]]
+  Ordered = concept x, y
+    x < y is bool
+
+==>
+
+Program(
+  TypeDeclaration(
+    type,
+    Block(
+      TypeDefinition(
+        TypeDefinitionName,
+        GenericParameters("[", GenericParameter(TypeParameterName), "]"),
+        "=",
+        ObjectType(object, Block(Field(FieldName, ":", TypeName)))),
+      TypeDefinition(
+        TypeDefinitionName,
+        "=",
+        ref,
+        TypeName,
+        TypeArguments("[", TypeName, TypeArguments("[", TypeName, "]"), "]")),
+      TypeDefinition(
+        TypeDefinitionName,
+        "=",
+        ConceptType(
+          concept,
+          ParameterName,
+          ",",
+          ParameterName,
+          Block(
+            ExpressionStatement(
+              Identifier,
+              Operator,
+              Identifier,
+              is,
+              BuiltinType)))))))
+
+# If and when
+
+if a > 1:
+  echo "a"
+elif b: echo "b"
+else:
+  discard
+when defined(js): x() else: y()
+
+==>
+
+Program(
+  ExpressionStatement(
+    IfExpression(
+      if,
+      Identifier,
+      Operator,
+      Number,
+      Body(":", Block(ExpressionStatement(BuiltinFunction, String))),
+      ElseBranch(
+        elif,
+        Identifier,
+        Body(":", ExpressionStatement(BuiltinFunction, String))),
+      ElseBranch(
+        else,
+        Body(":", Block(ExpressionStatement(ReturnStatement(discard))))))),
+  ExpressionStatement(
+    IfExpression(
+      when,
+      BuiltinFunction,
+      Parenthesized("(", Identifier, ")"),
+      Body(":", ExpressionStatement(FunctionName, Parenthesized("(", ")"))),
+      ElseBranch(
+        else,
+        Body(":", ExpressionStatement(FunctionName, Parenthesized("(", ")")))))))
+
+# Case
+
+case x
+of 1, 2: echo "a"
+of 3..5:
+  echo "b"
+else: discard
+
+==>
+
+Program(
+  ExpressionStatement(
+    CaseExpression(
+      case,
+      Identifier,
+      OfBranch(
+        of,
+        Number,
+        ",",
+        Number,
+        Body(":", ExpressionStatement(BuiltinFunction, String))),
+      OfBranch(
+        of,
+        Number,
+        Operator,
+        Number,
+        Body(":", Block(ExpressionStatement(BuiltinFunction, String)))),
+      ElseBranch(
+        else,
+        Body(":", ExpressionStatement(ReturnStatement(discard)))))))
+
+# Loops
+
+for i, x in items(y):
+  if x: continue
+while true:
+  break outer
+
+==>
+
+Program(
+  ExpressionStatement(
+    ForExpression(
+      for,
+      VariableDefinition,
+      ",",
+      VariableDefinition,
+      in,
+      FunctionName,
+      Parenthesized("(", Identifier, ")"),
+      Body(
+        ":",
+        Block(
+          ExpressionStatement(
+            IfExpression(
+              if,
+              Identifier,
+              Body(":", ExpressionStatement(BreakStatement(continue))))))))),
+  WhileStatement(
+    while,
+    Boolean,
+    Body(":", Block(ExpressionStatement(BreakStatement(break, LabelName))))))
+
+# Try and raise
+
+try:
+  raise newException(ValueError, "no")
+except ValueError as e:
+  echo e.msg
+except IOError, OSError: discard
+finally:
+  close f
+
+==>
+
+Program(
+  ExpressionStatement(
+    TryExpression(
+      try,
+      Body(
+        ":",
+        Block(
+          ExpressionStatement(
+            ReturnStatement(
+              raise,
+              BuiltinFunction,
+              Parenthesized("(", TypeName, ",", String, ")"))))),
+      ExceptBranch(
+        except,
+        TypeName,
+        as,
+        Identifier,
+        Body(
+          ":",
+          Block(
+            ExpressionStatement(
+              BuiltinFunction,
+              Identifier,
+              ".",
+              PropertyName)))),
+      ExceptBranch(
+        except,
+        TypeName,
+        ",",
+        TypeName,
+        Body(":", ExpressionStatement(ReturnStatement(discard)))),
+      FinallyBranch(
+        finally,
+        Body(":", Block(ExpressionStatement(FunctionName, Identifier)))))))
+
+# Blocks and defer
+
+block outer:
+  defer: done()
+  break outer
+
+==>
+
+Program(
+  ExpressionStatement(
+    BlockExpression(
+      block,
+      LabelName,
+      Body(
+        ":",
+        Block(
+          DeferStatement(
+            defer,
+            Body(
+              ":",
+              ExpressionStatement(FunctionName, Parenthesized("(", ")")))),
+          ExpressionStatement(BreakStatement(break, LabelName)))))))
+
+# Anonymous procs and do blocks
+
+let f = proc (x: int): int = x + 1
+xs.apply(proc (x: int) =
+  echo x
+)
+run do (x: int) -> int:
+  x
+test "name":
+  check x
+
+==>
+
+Program(
+  VariableDeclaration(
+    let,
+    Variable(
+      VariableDefinition,
+      "=",
+      ProcExpression(
+        proc,
+        Parameters("(", Parameter(ParameterName, ":", TypeName), ")"),
+        ":",
+        TypeName,
+        Body("=", ExpressionStatement(Identifier, Operator, Number))))),
+  ExpressionStatement(
+    Identifier,
+    ".",
+    MethodName,
+    Parenthesized(
+      "(",
+      ProcExpression(
+        proc,
+        Parameters("(", Parameter(ParameterName, ":", TypeName), ")"),
+        Body("=", Block(ExpressionStatement(BuiltinFunction, Identifier)))),
+      ")")),
+  ExpressionStatement(
+    FunctionName,
+    DoBlock(
+      do,
+      Parameters("(", Parameter(ParameterName, ":", TypeName), ")"),
+      Operator,
+      TypeName,
+      Body(":", Block(ExpressionStatement(Identifier))))),
+  ExpressionStatement(
+    FunctionName,
+    String,
+    Body(":", Block(ExpressionStatement(FunctionName, Identifier)))))
+
+# Calls and brackets
+
+foo(a, b = 1)
+foo.bar.baz(1)[2]
+let p = Point(x: 1, y: 2)
+let s = {1, 2..4}
+let t = @[1, 2]
+let u = {"k": 1}.toTable
+
+==>
+
+Program(
+  ExpressionStatement(
+    FunctionName,
+    Parenthesized(
+      "(",
+      Identifier,
+      ",",
+      NamedArgument(Identifier, "=", Number),
+      ")")),
+  ExpressionStatement(
+    Identifier,
+    ".",
+    PropertyName,
+    ".",
+    MethodName,
+    Parenthesized("(", Number, ")"),
+    Bracketed("[", Number, "]")),
+  VariableDeclaration(
+    let,
+    Variable(
+      VariableDefinition,
+      "=",
+      TypeName,
+      Parenthesized(
+        "(",
+        NamedArgument(Identifier, ":", Number),
+        ",",
+        NamedArgument(Identifier, ":", Number),
+        ")"))),
+  VariableDeclaration(
+    let,
+    Variable(
+      VariableDefinition,
+      "=",
+      Braced("{", Number, ",", Number, Operator, Number, "}"))),
+  VariableDeclaration(
+    let,
+    Variable(
+      VariableDefinition,
+      "=",
+      Operator,
+      Bracketed("[", Number, ",", Number, "]"))),
+  VariableDeclaration(
+    let,
+    Variable(
+      VariableDefinition,
+      "=",
+      Braced("{", NamedArgument(String, ":", Number), "}"),
+      ".",
+      PropertyName)))
+
+# Operators
+
+x += -y and not z
+a[^1] = b ..< c
+x = if a: 1 else: 2
+
+==>
+
+Program(
+  ExpressionStatement(
+    Identifier,
+    Operator,
+    Operator,
+    Identifier,
+    and,
+    not,
+    Identifier),
+  ExpressionStatement(
+    Identifier,
+    Bracketed("[", Operator, Number, "]"),
+    "=",
+    Identifier,
+    Operator,
+    Identifier),
+  ExpressionStatement(
+    Identifier,
+    "=",
+    IfExpression(
+      if,
+      Identifier,
+      Body(":", ExpressionStatement(Number)),
+      ElseBranch(else, Body(":", ExpressionStatement(Number))))))
+
+# Pragmas
+
+{.push raises: [].}
+proc c(x: cint) {.importc: "c", header: "<c.h>".}
+
+==>
+
+Program(
+  ExpressionStatement(
+    Pragma("{.", PragmaName, PragmaName, ":", Bracketed("[", "]"), ".}")),
+  RoutineDeclaration(
+    proc,
+    RoutineName,
+    Parameters("(", Parameter(ParameterName, ":", TypeName), ")"),
+    Pragma("{.", PragmaName, ":", String, ",", PragmaName, ":", String, ".}")))
+
+# Casts and addresses
+
+let a = cast[ptr int](addr b)[]
+
+==>
+
+Program(
+  VariableDeclaration(
+    let,
+    Variable(
+      VariableDefinition,
+      "=",
+      CastExpression(cast, TypeArguments("[", ptr, TypeName, "]")),
+      Parenthesized("(", addr, Identifier, ")"),
+      Bracketed("[", "]"))))
+
+# Line continuations
+
+let total = a +
+  b
+foo(a,
+    b)
+echo total
+
+==>
+
+Program(
+  VariableDeclaration(
+    let,
+    Variable(VariableDefinition, "=", Identifier, Operator, Identifier)),
+  ExpressionStatement(
+    FunctionName,
+    Parenthesized("(", Identifier, ",", Identifier, ")")),
+  ExpressionStatement(BuiltinFunction, Identifier))
+
+# Invalid code stays local
+
+let a = )
+proc f() =
+  echo 1
+
+==>
+
+Program(
+  VariableDeclaration(let, Variable(VariableDefinition, "=", ⚠(")"))),
+  RoutineDeclaration(
+    proc,
+    RoutineName,
+    Parameters("(", ")"),
+    Body("=", Block(ExpressionStatement(BuiltinFunction, Number)))))

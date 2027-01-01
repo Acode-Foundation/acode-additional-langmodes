@@ -94,6 +94,7 @@ async function testHostRuntime() {
 		"mustache",
 		"lezer",
 		"lua-enhanced",
+		"nim",
 		"c-enhanced",
 		"clojure-enhanced",
 		"kotlin-enhanced",
@@ -125,6 +126,7 @@ async function testHostRuntime() {
 			`erlang-enhanced should claim ${extension}`,
 		);
 	}
+	assert.deepEqual(modes.get("nim").extensions, ["nim", "nims", "nimble"]);
 	assert(modes.get("kotlin-enhanced").extensions.includes("kts"));
 	assert.equal(modes.get("kotlin-enhanced").caption, "Kotlin (Enhanced)");
 	assert(modes.get("latex-enhanced").extensions.includes("tex"));
@@ -263,6 +265,20 @@ end Hello;
 `,
 		handlebars: "<ul>{{#each items}}<li>{{this.name}}</li>{{/each}}</ul>\n",
 		nix: '{ pkgs ? import <nixpkgs> {} }:\npkgs.mkShell { buildInputs = [ pkgs.hello ]; }\n',
+		nim: `import std/strformat
+
+type
+  Shape = object
+    case round: bool
+    of true: radius: float
+    else: side: float
+
+proc show(shape: Shape): string =
+  if shape.round:
+    result = fmt"{shape.radius}"
+  else:
+    result = "square"
+`,
 		mustache: "<h1>{{title}}</h1>\n{{#items}}<li>{{name}}</li>{{/items}}\n{{! comment }}\n",
 		lezer: `@top Program { expression* }
 @skip { space }
@@ -329,6 +345,7 @@ func greet(_ user: User) -> String { "Hello, \\(user.name)" }
 			name === "makefile" ||
 			name === "erlang-enhanced" ||
 			name === "lua-enhanced" ||
+			name === "nim" ||
 			name === "solidity" ||
 			name === "lezer"
 		) {
@@ -363,6 +380,15 @@ func greet(_ user: User) -> String { "Hello, \\(user.name)" }
 							"FunctionExpression",
 							"CallExpression",
 							"BuiltinName",
+						]
+					: name === "nim"
+					? [
+							"RoutineDeclaration",
+							"TypeDefinition",
+							"VariantField",
+							"Block",
+							"IfExpression",
+							"Interpolation",
 						]
 					: name === "asciidoc"
 					? ["Heading1", "Heading2", "AttributeLine", "Xref", "ListingBlock", "ListItem"]

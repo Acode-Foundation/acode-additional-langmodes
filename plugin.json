@@ -34,7 +34,8 @@
         "mustache",
         "lezer",
         "grammar",
-        "erlang"
+        "erlang",
+        "nim"
     ],
     "price": 0,
     "permissions": [],

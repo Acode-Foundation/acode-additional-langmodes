@@ -32,6 +32,8 @@ Adds CodeMirror language support for languages that are not bundled with Acode.
 - Ada (`.ada`, `.adb`, `.ads`)
 - Handlebars (`.hbs`, `.handlebars`)
 - Mustache (`.mustache`)
+- Nim (`.nim`, `.nims`, `.nimble`), with a full Lezer parser, highlighting,
+  indentation, folding, and context-aware completion
 - Nix (`.nix`)
 - Lezer grammar (`.grammar`), with a full Lezer parser, highlighting, folding,
   indentation, and context-aware completion of directives, props, and rule names
