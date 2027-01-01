@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.2.4
+
+- Added a Nim mode (`.nim`, `.nims`, `.nimble`) with a full Lezer parser,
+  highlighting, indentation, folding, bracket matching, and completions for
+  keywords, builtins, pragmas, and standard library modules.
+- Replaced the Nix mode with a first-party Lezer grammar. Fixes parse errors,
+  and adds highlighting for function names, builtins, paths, and escapes,
+  `let`/`in` matching, and completions for builtins and common `lib` functions.
+
 ## v1.2.3
 
 - Replaced the Lua mode with a first-party Lezer grammar for Lua 5.1 to 5.5 and
